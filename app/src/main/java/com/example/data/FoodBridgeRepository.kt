@@ -10,8 +10,10 @@ import com.example.model.FoodCategory
 import com.example.model.FoodDonation
 import com.example.model.FoodImageKey
 import com.example.model.MapPinLocation
+import com.example.model.MatchedNgoPreview
 import com.example.model.Testimonial
 import com.example.model.UserRole
+import com.example.util.calculateHaversineDistanceKm
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,23 +24,25 @@ class FoodBridgeRepository(context: Context) {
     companion object {
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_CURRENT_USER_ID = "current_user_id"
-        private const val KEY_DONATIONS = "donations_json"
-        private const val KEY_USERS = "users_json"
-        private const val KEY_NOTIFICATIONS = "notifications_json"
-        private const val KEY_SEED_TIME = "seed_timestamp"
+        private const val KEY_DARK_MODE = "dark_mode_enabled"
+        private const val KEY_DONATIONS = "donations_json_v2"
+        private const val KEY_USERS = "users_json_v2"
+        private const val KEY_NOTIFICATIONS = "notifications_json_v2"
+        private const val KEY_SEED_TIME = "seed_timestamp_v2"
+
+        // Mock User Base GPS (MG Road Center, Bengaluru)
+        const val USER_BASE_LAT = 12.9716
+        const val USER_BASE_LNG = 77.5946
     }
 
     fun isOnboardingDone(): Boolean = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+    fun setOnboardingDone(done: Boolean) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
 
-    fun setOnboardingDone(done: Boolean) {
-        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, done).apply()
-    }
+    fun isDarkMode(): Boolean = prefs.getBoolean(KEY_DARK_MODE, false)
+    fun setDarkMode(enabled: Boolean) = prefs.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
 
     fun getSavedUserId(): String? = prefs.getString(KEY_CURRENT_USER_ID, null)
-
-    fun saveCurrentUserId(userId: String?) {
-        prefs.edit().putString(KEY_CURRENT_USER_ID, userId).apply()
-    }
+    fun saveCurrentUserId(userId: String?) = prefs.edit().putString(KEY_CURRENT_USER_ID, userId).apply()
 
     fun loadUsers(): List<AppUser> {
         val raw = prefs.getString(KEY_USERS, null)
@@ -59,13 +63,13 @@ class FoodBridgeRepository(context: Context) {
                             city = o.getString("city"),
                             isVerified = o.getBoolean("isVerified"),
                             isBlocked = o.optBoolean("isBlocked", false),
-                            mealsImpacted = o.getInt("mealsImpacted")
+                            mealsImpacted = o.getInt("mealsImpacted"),
+                            kgSaved = o.optDouble("kgSaved", o.getInt("mealsImpacted") * 0.28).toFloat()
                         )
                     )
                 }
                 if (list.isNotEmpty()) return list
             } catch (_: Exception) {
-                // Fall back to default seed
             }
         }
         val seeded = defaultUsers()
@@ -88,6 +92,7 @@ class FoodBridgeRepository(context: Context) {
                     put("isVerified", u.isVerified)
                     put("isBlocked", u.isBlocked)
                     put("mealsImpacted", u.mealsImpacted)
+                    put("kgSaved", u.kgSaved.toDouble())
                 }
             )
         }
@@ -98,13 +103,14 @@ class FoodBridgeRepository(context: Context) {
         val raw = prefs.getString(KEY_DONATIONS, null)
         val lastSeed = prefs.getLong(KEY_SEED_TIME, 0L)
         val now = System.currentTimeMillis()
-        // Refresh demo timers if seeded over 12 hours ago so demo data remains vibrant
         if (!raw.isNullOrBlank() && (now - lastSeed) < 12 * 3600_000L) {
             try {
                 val arr = JSONArray(raw)
                 val list = mutableListOf<FoodDonation>()
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val lat = o.getDouble("latitude")
+                    val lng = o.getDouble("longitude")
                     list.add(
                         FoodDonation(
                             id = o.getString("id"),
@@ -121,9 +127,9 @@ class FoodBridgeRepository(context: Context) {
                             prepTimeText = o.getString("prepTimeText"),
                             expiresAtMillis = o.getLong("expiresAtMillis"),
                             pickupAddress = o.getString("pickupAddress"),
-                            distanceKm = o.getDouble("distanceKm").toFloat(),
-                            latitude = o.getDouble("latitude"),
-                            longitude = o.getDouble("longitude"),
+                            distanceKm = calculateHaversineDistanceKm(USER_BASE_LAT, USER_BASE_LNG, lat, lng),
+                            latitude = lat,
+                            longitude = lng,
                             mapX = o.getDouble("mapX").toFloat(),
                             mapY = o.getDouble("mapY").toFloat(),
                             status = DonationStatus.valueOf(o.getString("status")),
@@ -134,7 +140,10 @@ class FoodBridgeRepository(context: Context) {
                             deliveryStage = o.optString("deliveryStage", "").ifBlank { null }?.let {
                                 DeliveryStage.valueOf(it)
                             },
-                            dropLocation = o.optString("dropLocation", "Asha Kiran Shelter, Indiranagar"),
+                            dropLocation = o.optString("dropLocation", "Seva NGO Shelter"),
+                            pickupWindow = o.optString("pickupWindow", "Immediate (Within 1 hr)"),
+                            selectedPickupSlot = o.optString("selectedPickupSlot", "Now"),
+                            freshnessScore = o.optInt("freshnessScore", -1).takeIf { it >= 0 },
                             isApprovedByAdmin = o.optBoolean("isApprovedByAdmin", true),
                             createdAtMillis = o.optLong("createdAtMillis", now)
                         )
@@ -142,7 +151,6 @@ class FoodBridgeRepository(context: Context) {
                 }
                 if (list.isNotEmpty()) return list
             } catch (_: Exception) {
-                // Fall back to fresh seed
             }
         }
         val seeded = defaultDonations(now)
@@ -182,6 +190,9 @@ class FoodBridgeRepository(context: Context) {
                     put("assignedVolunteerId", d.assignedVolunteerId ?: "")
                     put("deliveryStage", d.deliveryStage?.name ?: "")
                     put("dropLocation", d.dropLocation)
+                    put("pickupWindow", d.pickupWindow)
+                    put("selectedPickupSlot", d.selectedPickupSlot)
+                    put("freshnessScore", d.freshnessScore ?: -1)
                     put("isApprovedByAdmin", d.isApprovedByAdmin)
                     put("createdAtMillis", d.createdAtMillis)
                 }
@@ -237,24 +248,30 @@ class FoodBridgeRepository(context: Context) {
         prefs.edit().putString(KEY_NOTIFICATIONS, arr.toString()).apply()
     }
 
+    fun getNearbyMatchedNgos(): List<MatchedNgoPreview> = listOf(
+        MatchedNgoPreview("ngo_m1", "Seva NGO", 0.8f),
+        MatchedNgoPreview("ngo_m2", "Helping Hands", 1.2f),
+        MatchedNgoPreview("ngo_m3", "Annpurna Trust", 1.5f)
+    )
+
     fun getTestimonials(): List<Testimonial> = listOf(
         Testimonial(
             id = "t1",
-            quote = "We used to throw away 15 kg of banquet food after weekend weddings. FoodBridge matches us with an NGO in under 8 minutes.",
+            quote = "We used to discard 15 kg of banquet surplus after weekend events. FoodBridge connects us with Seva NGO in under 8 minutes.",
             author = "Chef Raghavendra Rao",
             roleLabel = "Royal Orchid Banquets, Bengaluru",
             rating = 4.9f
         ),
         Testimonial(
             id = "t2",
-            quote = "The live expiry timer and distance sort save us hours of coordination. Hot meals reach our shelter kids right on time.",
+            quote = "The live expiry timer and AI freshness score save us hours of coordination. Warm meals reach our shelter kids safely.",
             author = "Ananya Deshmukh",
-            roleLabel = "Robin Hood Army Chapter Lead",
+            roleLabel = "Helping Hands Foundation",
             rating = 5.0f
         ),
         Testimonial(
             id = "t3",
-            quote = "Picking up surplus boxes on my scooter ride home from college feels effortless with the turn-by-turn delivery tracker.",
+            quote = "Picking up surplus boxes on my scooter ride back from college feels effortless with the step-by-step delivery tracker.",
             author = "Kabir Sharma",
             roleLabel = "FoodBridge Gold Volunteer • 142 meals",
             rating = 4.8f
@@ -262,11 +279,11 @@ class FoodBridgeRepository(context: Context) {
     )
 
     fun getSuggestedMapLocations(): List<MapPinLocation> = listOf(
-        MapPinLocation("100ft Road, Indiranagar, Bengaluru", 0.34f, 0.38f, 1.2f),
-        MapPinLocation("MG Road, Ashok Nagar, Bengaluru", 0.56f, 0.48f, 2.4f),
-        MapPinLocation("4th Block, Koramangala, Bengaluru", 0.72f, 0.68f, 3.1f),
-        MapPinLocation("Residency Road, Shanthala Nagar", 0.44f, 0.28f, 1.8f),
-        MapPinLocation("Jayanagar 3rd Block, Bengaluru", 0.25f, 0.74f, 4.2f)
+        MapPinLocation("100ft Road, Indiranagar, Bengaluru", 0.34f, 0.38f, 12.9784, 77.6408),
+        MapPinLocation("Church Street, MG Road, Bengaluru", 0.50f, 0.46f, 12.9756, 77.6066),
+        MapPinLocation("4th Block, Koramangala, Bengaluru", 0.72f, 0.68f, 12.9352, 77.6245),
+        MapPinLocation("Residency Road, Shanthala Nagar", 0.44f, 0.28f, 12.9719, 77.6012),
+        MapPinLocation("Jayanagar 3rd Block, Bengaluru", 0.25f, 0.74f, 12.9308, 77.5838)
     )
 
     fun defaultUsers(): List<AppUser> = listOf(
@@ -279,29 +296,32 @@ class FoodBridgeRepository(context: Context) {
             organization = "Royal Spice Kitchen & Banquets",
             city = "Bengaluru",
             isVerified = true,
-            mealsImpacted = 420
+            mealsImpacted = 420,
+            kgSaved = 112f
         ),
         AppUser(
             id = "user_ngo_1",
             name = "Priya Nair",
-            email = "priya@ashakiranseva.org",
+            email = "priya@sevango.org",
             phone = "+91 99001 44512",
             role = UserRole.NGO,
-            organization = "Asha Kiran Seva Trust",
+            organization = "Seva NGO",
             city = "Bengaluru",
             isVerified = true,
-            mealsImpacted = 890
+            mealsImpacted = 890,
+            kgSaved = 240f
         ),
         AppUser(
             id = "user_ngo_2",
             name = "Vikram Joshi",
-            email = "vikram@annadanafoundation.org",
+            email = "vikram@annpurnatrust.org",
             phone = "+91 97312 88901",
             role = UserRole.NGO,
-            organization = "Annadana Relief Foundation",
+            organization = "Annpurna Trust",
             city = "Bengaluru",
             isVerified = false,
-            mealsImpacted = 165
+            mealsImpacted = 165,
+            kgSaved = 48f
         ),
         AppUser(
             id = "user_vol_1",
@@ -312,207 +332,227 @@ class FoodBridgeRepository(context: Context) {
             organization = "FoodBridge Green Fleet",
             city = "Bengaluru",
             isVerified = true,
-            mealsImpacted = 142
+            mealsImpacted = 142,
+            kgSaved = 38.5f
         ),
         AppUser(
             id = "user_admin_1",
-            name = "Meera Krishnan",
-            email = "admin@foodbridge.in",
-            phone = "+91 98800 11223",
+            name = "Sajida Khatoon",
+            email = "wahidaakhter908@gmail.com",
+            phone = "+91 7979990326",
             role = UserRole.ADMIN,
-            organization = "FoodBridge Operations HQ",
+            organization = "FoodBridge Command HQ",
             city = "Bengaluru",
             isVerified = true,
-            mealsImpacted = 12480
+            mealsImpacted = 12480,
+            kgSaved = 3120f
         )
     )
 
-    private fun defaultDonations(now: Long): List<FoodDonation> = listOf(
-        FoodDonation(
-            id = "don_1",
-            title = "5kg Hyderabadi Dum Biryani",
-            category = FoodCategory.COOKED,
-            quantityKg = 5.0f,
-            servings = 22,
-            description = "Freshly steamed aromatic biryani sealed in food-grade aluminum containers with mirchi ka salan and raita packs.",
-            isVeg = false,
-            donorId = "user_donor_1",
-            donorName = "Royal Spice Kitchen & Banquets",
-            donorRating = 4.9f,
-            donorVerified = true,
-            prepTimeText = "Prepared 45 mins ago",
-            expiresAtMillis = now + 38 * 60_000L, // Urgent < 1 hr
-            pickupAddress = "100ft Road, Indiranagar, Bengaluru",
-            distanceKm = 1.2f,
-            latitude = 12.9784,
-            longitude = 77.6408,
-            mapX = 0.36f,
-            mapY = 0.32f,
-            status = DonationStatus.AVAILABLE,
-            imageKey = FoodImageKey.BIRYANI,
-            dropLocation = "Asha Kiran Shelter, Domlur"
-        ),
-        FoodDonation(
-            id = "don_2",
-            title = "Wedding Paneer & Dal Makhani Feast",
-            category = FoodCategory.COOKED,
-            quantityKg = 14.0f,
-            servings = 55,
-            description = "Pure veg catering surplus: Paneer Butter Masala, Dal Makhani, Jeera Rice, and 80 butter rotis packed in insulated steel cambros.",
-            isVeg = true,
-            donorId = "user_donor_1",
-            donorName = "Royal Spice Kitchen & Banquets",
-            donorRating = 4.9f,
-            donorVerified = true,
-            prepTimeText = "Prepared 1 hr ago",
-            expiresAtMillis = now + 54 * 60_000L, // Urgent < 1 hr
-            pickupAddress = "12th Main, HAL 2nd Stage, Indiranagar",
-            distanceKm = 1.8f,
-            latitude = 12.9716,
-            longitude = 77.6412,
-            mapX = 0.64f,
-            mapY = 0.28f,
-            status = DonationStatus.AVAILABLE,
-            imageKey = FoodImageKey.THALI,
-            dropLocation = "Sneha Care Home, Ulsoor"
-        ),
-        FoodDonation(
-            id = "don_3",
-            title = "Artisan Croissants, Loaves & Fresh Mangoes",
-            category = FoodCategory.BAKERY,
-            quantityKg = 6.5f,
-            servings = 28,
-            description = "End-of-day sourdough loaves, butter croissants, blueberry muffins, and fresh cut Alphonso mangoes in eco kraft boxes.",
-            isVeg = true,
-            donorId = "user_donor_2",
-            donorName = "OvenCraft Artisanal Bakery",
-            donorRating = 4.8f,
-            donorVerified = true,
-            prepTimeText = "Baked this morning",
-            expiresAtMillis = now + 135 * 60_000L,
-            pickupAddress = "Church Street, MG Road, Bengaluru",
-            distanceKm = 2.6f,
-            latitude = 12.9756,
-            longitude = 77.6066,
-            mapX = 0.24f,
-            mapY = 0.56f,
-            status = DonationStatus.AVAILABLE,
-            imageKey = FoodImageKey.BAKERY,
-            dropLocation = "Little Sisters Shelter, Shivajinagar"
-        ),
-        FoodDonation(
-            id = "don_4",
-            title = "Corporate Tech Park Veg Thali Boxes",
-            category = FoodCategory.PACKAGED,
-            quantityKg = 11.0f,
-            servings = 40,
-            description = "40 unopened individually sealed nutritious lunch thalis (Phulka, Rajma, Veg Pulao, Curd) from cancelled townhall meeting.",
-            isVeg = true,
-            donorId = "user_donor_1",
-            donorName = "Royal Spice Kitchen & Banquets",
-            donorRating = 4.9f,
-            donorVerified = true,
-            prepTimeText = "Packed 50 mins ago",
-            expiresAtMillis = now + 95 * 60_000L,
-            pickupAddress = "Embassy Golf Links, Domlur",
-            distanceKm = 2.1f,
-            latitude = 12.9569,
-            longitude = 77.6433,
-            mapX = 0.72f,
-            mapY = 0.62f,
-            status = DonationStatus.REQUESTED,
-            imageKey = FoodImageKey.THALI,
-            requestedByNgo = "Asha Kiran Seva Trust",
-            dropLocation = "Asha Kiran Shelter, Domlur"
-        ),
-        FoodDonation(
-            id = "don_5",
-            title = "Fresh Tropical Fruit & Juice Crates",
-            category = FoodCategory.FRUITS,
-            quantityKg = 9.0f,
-            servings = 35,
-            description = "Surplus fresh bananas, papayas, guavas, and sealed tetrapak juices from conference hospitality desk.",
-            isVeg = true,
-            donorId = "user_donor_3",
-            donorName = "Grand Taj Vivanta",
-            donorRating = 5.0f,
-            donorVerified = true,
-            prepTimeText = "Sorted 30 mins ago",
-            expiresAtMillis = now + 210 * 60_000L,
-            pickupAddress = "MG Road, Trinity Circle, Bengaluru",
-            distanceKm = 3.4f,
-            latitude = 12.9731,
-            longitude = 77.6203,
-            mapX = 0.52f,
-            mapY = 0.78f,
-            status = DonationStatus.ACCEPTED,
-            imageKey = FoodImageKey.BAKERY,
-            requestedByNgo = "Robin Hood Army Bengaluru",
-            assignedVolunteerId = null,
-            deliveryStage = DeliveryStage.ACCEPTED,
-            dropLocation = "Night Shelter, Majestic"
-        ),
-        FoodDonation(
-            id = "don_6",
-            title = "Evening Pulao & Gulab Jamun Trays",
-            category = FoodCategory.SWEETS,
-            quantityKg = 8.0f,
-            servings = 32,
-            description = "Warm vegetable pulao and 60 pieces of saffron gulab jamun packed hygienically after corporate celebration.",
-            isVeg = true,
-            donorId = "user_donor_1",
-            donorName = "Royal Spice Kitchen & Banquets",
-            donorRating = 4.9f,
-            donorVerified = true,
-            prepTimeText = "Prepared 2 hrs ago",
-            expiresAtMillis = now + 180 * 60_000L,
-            pickupAddress = "4th Block, Koramangala, Bengaluru",
-            distanceKm = 3.9f,
-            latitude = 12.9352,
-            longitude = 77.6245,
-            mapX = 0.80f,
-            mapY = 0.42f,
-            status = DonationStatus.PICKED_UP,
-            imageKey = FoodImageKey.BIRYANI,
-            requestedByNgo = "Asha Kiran Seva Trust",
-            assignedVolunteerId = "user_vol_1",
-            deliveryStage = DeliveryStage.ON_THE_WAY,
-            dropLocation = "Hope Foundation, Koramangala"
-        ),
-        FoodDonation(
-            id = "don_7",
-            title = "Morning Idli-Vada & Sambar Batch",
-            category = FoodCategory.COOKED,
-            quantityKg = 7.5f,
-            servings = 30,
-            description = "Hot steamed idlis, medu vadas, and drumstick sambar delivered safely to elderly care home.",
-            isVeg = true,
-            donorId = "user_donor_1",
-            donorName = "Royal Spice Kitchen & Banquets",
-            donorRating = 4.9f,
-            donorVerified = true,
-            prepTimeText = "Delivered earlier today",
-            expiresAtMillis = now + 300 * 60_000L,
-            pickupAddress = "80ft Road, Indiranagar",
-            distanceKm = 1.5f,
-            latitude = 12.9781,
-            longitude = 77.6440,
-            mapX = 0.42f,
-            mapY = 0.50f,
-            status = DonationStatus.COMPLETED,
-            imageKey = FoodImageKey.THALI,
-            requestedByNgo = "Asha Kiran Seva Trust",
-            assignedVolunteerId = "user_vol_1",
-            deliveryStage = DeliveryStage.DELIVERED,
-            dropLocation = "Vatsalya Senior Home"
+    private fun defaultDonations(now: Long): List<FoodDonation> {
+        fun dist(lat: Double, lng: Double) =
+            calculateHaversineDistanceKm(USER_BASE_LAT, USER_BASE_LNG, lat, lng)
+
+        return listOf(
+            FoodDonation(
+                id = "don_1",
+                title = "5kg Hyderabadi Dum Biryani",
+                category = FoodCategory.COOKED,
+                quantityKg = 5.0f,
+                servings = 22,
+                description = "Freshly steamed aromatic biryani sealed in food-grade containers with mirchi ka salan and raita packs.",
+                isVeg = false,
+                donorId = "user_donor_1",
+                donorName = "Royal Spice Kitchen & Banquets",
+                donorRating = 4.9f,
+                donorVerified = true,
+                prepTimeText = "Prepared 45 mins ago",
+                expiresAtMillis = now + 38 * 60_000L,
+                pickupAddress = "Church Street, MG Road, Bengaluru",
+                latitude = 12.9756,
+                longitude = 77.6066,
+                distanceKm = dist(12.9756, 77.6066),
+                mapX = 0.36f,
+                mapY = 0.32f,
+                status = DonationStatus.AVAILABLE,
+                imageKey = FoodImageKey.BIRYANI,
+                dropLocation = "Seva NGO Shelter, Shivajinagar",
+                pickupWindow = "Immediate (Within 1 hr)",
+                freshnessScore = 90
+            ),
+            FoodDonation(
+                id = "don_2",
+                title = "10kg Paneer & Dal Makhani Feast",
+                category = FoodCategory.COOKED,
+                quantityKg = 10.0f,
+                servings = 45,
+                description = "Pure veg wedding catering surplus: Paneer Butter Masala, Dal Makhani, Jeera Rice, and 80 butter rotis.",
+                isVeg = true,
+                donorId = "user_donor_1",
+                donorName = "Royal Spice Kitchen & Banquets",
+                donorRating = 4.9f,
+                donorVerified = true,
+                prepTimeText = "Prepared 1 hr ago",
+                expiresAtMillis = now + 45 * 60_000L,
+                pickupAddress = "Residency Road, Bengaluru",
+                latitude = 12.9719,
+                longitude = 77.6050,
+                distanceKm = dist(12.9719, 77.6050),
+                mapX = 0.64f,
+                mapY = 0.28f,
+                status = DonationStatus.AVAILABLE,
+                imageKey = FoodImageKey.THALI,
+                dropLocation = "Helping Hands Home, Ulsoor",
+                pickupWindow = "Within 45 mins",
+                freshnessScore = 94
+            ),
+            FoodDonation(
+                id = "don_3",
+                title = "Artisan Croissants & Alphonso Mangoes",
+                category = FoodCategory.BAKERY,
+                quantityKg = 6.5f,
+                servings = 28,
+                description = "End-of-day sourdough loaves, butter croissants, muffins, and fresh cut mangoes in eco kraft boxes.",
+                isVeg = true,
+                donorId = "user_donor_2",
+                donorName = "OvenCraft Artisanal Bakery",
+                donorRating = 4.8f,
+                donorVerified = true,
+                prepTimeText = "Baked 2 hrs ago",
+                expiresAtMillis = now + 135 * 60_000L,
+                pickupAddress = "100ft Road, Indiranagar, Bengaluru",
+                latitude = 12.9784,
+                longitude = 77.6408,
+                distanceKm = dist(12.9784, 77.6408),
+                mapX = 0.24f,
+                mapY = 0.56f,
+                status = DonationStatus.AVAILABLE,
+                imageKey = FoodImageKey.BAKERY,
+                dropLocation = "Annpurna Trust, Indiranagar",
+                pickupWindow = "Evening 6:00 - 8:00 PM",
+                freshnessScore = 92
+            ),
+            FoodDonation(
+                id = "don_4",
+                title = "Corporate Tech Park Veg Thali Boxes",
+                category = FoodCategory.PACKAGED,
+                quantityKg = 11.0f,
+                servings = 40,
+                description = "40 unopened individually sealed nutritious lunch thalis (Phulka, Rajma, Pulao, Curd) from townhall event.",
+                isVeg = true,
+                donorId = "user_donor_1",
+                donorName = "Royal Spice Kitchen & Banquets",
+                donorRating = 4.9f,
+                donorVerified = true,
+                prepTimeText = "Packed 50 mins ago",
+                expiresAtMillis = now + 95 * 60_000L,
+                pickupAddress = "Embassy Golf Links, Domlur",
+                latitude = 12.9569,
+                longitude = 77.6433,
+                distanceKm = dist(12.9569, 77.6433),
+                mapX = 0.72f,
+                mapY = 0.62f,
+                status = DonationStatus.REQUESTED,
+                imageKey = FoodImageKey.THALI,
+                requestedByNgo = "Seva NGO",
+                selectedPickupSlot = "In 30 min",
+                dropLocation = "Seva NGO Shelter, Domlur",
+                freshnessScore = 93
+            ),
+            FoodDonation(
+                id = "don_5",
+                title = "Fresh Milkshakes & Fruit Crates",
+                category = FoodCategory.BEVERAGES,
+                quantityKg = 9.0f,
+                servings = 35,
+                description = "Chilled sealed mango smoothies, banana crates, and fresh papayas from conference hospitality desk.",
+                isVeg = true,
+                donorId = "user_donor_3",
+                donorName = "Grand Taj Vivanta",
+                donorRating = 5.0f,
+                donorVerified = true,
+                prepTimeText = "Sorted 30 mins ago",
+                expiresAtMillis = now + 210 * 60_000L,
+                pickupAddress = "MG Road, Trinity Circle",
+                latitude = 12.9731,
+                longitude = 77.6203,
+                distanceKm = dist(12.9731, 77.6203),
+                mapX = 0.52f,
+                mapY = 0.78f,
+                status = DonationStatus.ACCEPTED,
+                imageKey = FoodImageKey.BAKERY,
+                requestedByNgo = "Helping Hands",
+                selectedPickupSlot = "In 1 hour",
+                deliveryStage = DeliveryStage.ACCEPTED,
+                dropLocation = "Helping Hands Shelter, Majestic",
+                freshnessScore = 96
+            ),
+            FoodDonation(
+                id = "don_6",
+                title = "Sweet Kheer & Paneer Pulao Trays",
+                category = FoodCategory.DAIRY,
+                quantityKg = 8.0f,
+                servings = 32,
+                description = "Warm saffron rice kheer and paneer pulao packed hygienically in sealed stainless cambros.",
+                isVeg = true,
+                donorId = "user_donor_1",
+                donorName = "Royal Spice Kitchen & Banquets",
+                donorRating = 4.9f,
+                donorVerified = true,
+                prepTimeText = "Prepared 2 hrs ago",
+                expiresAtMillis = now + 180 * 60_000L,
+                pickupAddress = "4th Block, Koramangala",
+                latitude = 12.9352,
+                longitude = 77.6245,
+                distanceKm = dist(12.9352, 77.6245),
+                mapX = 0.80f,
+                mapY = 0.42f,
+                status = DonationStatus.PICKED_UP,
+                imageKey = FoodImageKey.BIRYANI,
+                requestedByNgo = "Annpurna Trust",
+                assignedVolunteerId = "user_vol_1",
+                selectedPickupSlot = "Now",
+                deliveryStage = DeliveryStage.ON_THE_WAY,
+                dropLocation = "Hope Home, Koramangala",
+                freshnessScore = 88
+            ),
+            FoodDonation(
+                id = "don_7",
+                title = "Morning Idli-Vada & Sambar Batch",
+                category = FoodCategory.COOKED,
+                quantityKg = 7.5f,
+                servings = 30,
+                description = "Hot steamed idlis, medu vadas, and drumstick sambar delivered safely to elderly care home.",
+                isVeg = true,
+                donorId = "user_donor_1",
+                donorName = "Royal Spice Kitchen & Banquets",
+                donorRating = 4.9f,
+                donorVerified = true,
+                prepTimeText = "Delivered earlier today",
+                expiresAtMillis = now + 300 * 60_000L,
+                pickupAddress = "80ft Road, Indiranagar",
+                latitude = 12.9781,
+                longitude = 77.6440,
+                distanceKm = dist(12.9781, 77.6440),
+                mapX = 0.42f,
+                mapY = 0.50f,
+                status = DonationStatus.COMPLETED,
+                imageKey = FoodImageKey.THALI,
+                requestedByNgo = "Seva NGO",
+                assignedVolunteerId = "user_vol_1",
+                selectedPickupSlot = "Now",
+                deliveryStage = DeliveryStage.DELIVERED,
+                dropLocation = "Vatsalya Senior Home",
+                freshnessScore = 95
+            )
         )
-    )
+    }
 
     private fun defaultNotifications(): List<AppNotification> = listOf(
         AppNotification(
             id = "n1",
-            title = "Urgent Match Nearby (1.2 km)",
-            message = "New food near you: 5kg Hyderabadi Dum Biryani in 1.2 km — expires in < 40 mins!",
+            title = "New food near you: 5kg Biryani in 1.2km",
+            message = "Royal Spice Kitchen listed 5kg Hyderabadi Dum Biryani (22 meals) near MG Road.",
             timeAgo = "Just now",
             donationId = "don_1",
             isRead = false,
@@ -520,21 +560,21 @@ class FoodBridgeRepository(context: Context) {
         ),
         AppNotification(
             id = "n2",
-            title = "NGO Request Received",
-            message = "Asha Kiran Seva Trust requested 11kg Corporate Tech Park Veg Thali Boxes.",
-            timeAgo = "6m ago",
-            donationId = "don_4",
+            title = "Your donation accepted",
+            message = "Helping Hands accepted Fresh Milkshakes & Fruit Crates — volunteer pickup scheduled.",
+            timeAgo = "8m ago",
+            donationId = "don_5",
             isRead = false,
             isUrgent = false
         ),
         AppNotification(
             id = "n3",
-            title = "Volunteer Pickup Ready",
-            message = "Fresh Tropical Fruit & Juice Crates accepted — volunteer pickup needed (3.4 km).",
-            timeAgo = "14m ago",
-            donationId = "don_5",
-            isRead = true,
-            isUrgent = false
+            title = "Expiry Alert: Your 10kg Paneer expires in 45 mins",
+            message = "10kg Paneer & Dal Makhani Feast has less than 1 hour left. Prioritize pickup now!",
+            timeAgo = "12m ago",
+            donationId = "don_2",
+            isRead = false,
+            isUrgent = true
         )
     )
 }

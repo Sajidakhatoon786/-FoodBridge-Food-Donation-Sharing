@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -39,8 +41,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -49,6 +49,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +62,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
@@ -71,43 +73,55 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.R
+import com.example.model.AiFreshnessResult
 import com.example.model.DonationStatus
 import com.example.model.FoodCategory
-import com.example.model.FoodDonation
+import com.example.model.FreshnessStatus
 import com.example.model.MapPinLocation
 import com.example.ui.components.FoodDonationCard
 import com.example.ui.components.InteractiveMapPinPicker
+import com.example.ui.components.ShimmerDonationSkeleton
 import com.example.ui.components.VegNonVegBadge
-import com.example.ui.theme.CreamBackground
-import com.example.ui.theme.DarkText
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDark
 import com.example.ui.theme.FreshGreen
 import com.example.ui.theme.FreshGreenSoft
-import com.example.ui.theme.MutedText
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SubtleBorder
 import com.example.ui.theme.UrgentRed
+import com.example.ui.theme.UrgentRedSoft
+import com.example.ui.theme.WarningOrange
 import com.example.ui.theme.WarningOrangeSoft
+import com.example.util.analyzeFoodFreshnessOnDevice
 import com.example.viewmodel.FoodBridgeUiState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DonorDashboardScreen(
     state: FoodBridgeUiState,
+    onRefresh: () -> Unit,
     onOpenAddSheet: () -> Unit,
     onCloseAddSheet: () -> Unit,
     onAddDonation: (
@@ -120,12 +134,15 @@ fun DonorDashboardScreen(
         expiresAtMillis: Long,
         isVeg: Boolean,
         pickupAddress: String,
+        pickupWindow: String,
         mapLocation: MapPinLocation,
-        customImageUri: String?
+        customImageUri: String?,
+        freshnessScore: Int?
     ) -> Unit,
     onDonationClick: (String) -> Unit,
     onAdvanceStatus: (String) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val myDonations = state.donations
     val collectedCount = myDonations.count { it.status == DonationStatus.COMPLETED }
     val pendingRequestsCount = myDonations.count { it.status == DonationStatus.REQUESTED }
@@ -133,145 +150,112 @@ fun DonorDashboardScreen(
         it.status == DonationStatus.COMPLETED || it.status == DonationStatus.PICKED_UP
     }.sumOf { it.servings }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBackground),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Donor Kitchen Hub",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = DarkText
-                    )
-                    Text(
-                        text = state.currentUser?.organization ?: "Share surplus food safely",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
-                    )
-                }
-                Button(
-                    onClick = onOpenAddSheet,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("donor_add_donation_button")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Donation")
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Donation", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        // 4 Donor Stats Cards
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DonorStatCard(
-                        label = "Total Donations",
-                        value = "${myDonations.size}",
-                        icon = Icons.Default.Inventory2,
-                        tint = ForestGreen,
-                        modifier = Modifier.weight(1f)
-                    )
-                    DonorStatCard(
-                        label = "Collected",
-                        value = "$collectedCount",
-                        icon = Icons.Default.CheckCircle,
-                        tint = FreshGreen,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DonorStatCard(
-                        label = "Pending Requests",
-                        value = "$pendingRequestsCount",
-                        icon = Icons.Default.PendingActions,
-                        tint = com.example.ui.theme.WarningOrange,
-                        modifier = Modifier.weight(1f)
-                    )
-                    DonorStatCard(
-                        label = "Meals Saved",
-                        value = "$mealsSavedByDonor",
-                        icon = Icons.Default.Restaurant,
-                        tint = ForestGreenDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        item {
-            Text(
-                text = "Your Active & Past Listings",
-                style = MaterialTheme.typography.titleLarge,
-                color = DarkText
-            )
-        }
-
-        if (myDonations.isEmpty()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             item {
-                Surface(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = PureWhite,
-                    border = BorderStroke(1.dp, SubtleBorder)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Restaurant,
-                            contentDescription = null,
-                            tint = FreshGreen,
-                            modifier = Modifier.size(44.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Donor Kitchen Hub",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "No donations listed yet",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DarkText
-                        )
-                        Text(
-                            text = "Tap '+ Add Donation' to share surplus food with nearby NGOs.",
+                            text = state.currentUser?.organization ?: "Share surplus food safely",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenAddSheet()
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("donor_add_donation_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add Donation")
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add New", fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        } else {
-            items(myDonations, key = { it.id }) { donation ->
-                val actionText = when (donation.status) {
-                    DonationStatus.REQUESTED -> "Approve NGO"
-                    DonationStatus.ACCEPTED -> "Mark Picked Up"
-                    DonationStatus.PICKED_UP -> "Complete"
-                    else -> null
+
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DonorStatCard("Total Donations", "${myDonations.size}", Icons.Default.Inventory2, ForestGreen, Modifier.weight(1f))
+                        DonorStatCard("Collected", "$collectedCount", Icons.Default.CheckCircle, FreshGreen, Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DonorStatCard("Pending Requests", "$pendingRequestsCount", Icons.Default.PendingActions, WarningOrange, Modifier.weight(1f))
+                        DonorStatCard("Meals Saved", "$mealsSavedByDonor", Icons.Default.Restaurant, ForestGreenDark, Modifier.weight(1f))
+                    }
                 }
-                FoodDonationCard(
-                    donation = donation,
-                    currentTimeMillis = state.currentTimeMillis,
-                    onCardClick = { onDonationClick(donation.id) },
-                    actionLabel = actionText,
-                    onActionClick = actionText?.let { { onAdvanceStatus(donation.id) } }
+            }
+
+            item {
+                Text(
+                    text = "Your Active & Past Listings",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
+            }
+
+            if (state.isRefreshing) {
+                items(2) { ShimmerDonationSkeleton() }
+            } else if (myDonations.isEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Restaurant, contentDescription = null, tint = FreshGreen, modifier = Modifier.size(44.dp))
+                            Text("No donations listed yet", style = MaterialTheme.typography.titleMedium)
+                            Text("Tap '+ Add New' to share surplus food with nearby NGOs.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            } else {
+                items(myDonations, key = { it.id }) { donation ->
+                    val actionText = when (donation.status) {
+                        DonationStatus.REQUESTED -> "Approve NGO"
+                        DonationStatus.ACCEPTED -> "Mark Picked Up"
+                        DonationStatus.PICKED_UP -> "Complete"
+                        else -> null
+                    }
+                    FoodDonationCard(
+                        donation = donation,
+                        currentTimeMillis = state.currentTimeMillis,
+                        onCardClick = { onDonationClick(donation.id) },
+                        actionLabel = actionText,
+                        onActionClick = actionText?.let { { onAdvanceStatus(donation.id) } }
+                    )
+                }
             }
         }
     }
@@ -291,15 +275,15 @@ private fun DonorStatCard(
     label: String,
     value: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: androidx.compose.ui.graphics.Color,
+    tint: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
-        color = PureWhite,
-        border = BorderStroke(1.dp, SubtleBorder),
-        shadowElevation = 2.dp
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 4.dp
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -309,24 +293,15 @@ private fun DonorStatCard(
             Surface(
                 modifier = Modifier.size(40.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = tint.copy(alpha = 0.12f)
+                color = tint.copy(alpha = 0.14f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(imageVector = icon, contentDescription = label, tint = tint)
                 }
             }
             Column {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkText
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MutedText
-                )
+                Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -348,24 +323,37 @@ private fun AddDonationModalSheet(
         expiresAtMillis: Long,
         isVeg: Boolean,
         pickupAddress: String,
+        pickupWindow: String,
         mapLocation: MapPinLocation,
-        customImageUri: String?
+        customImageUri: String?,
+        freshnessScore: Int?
     ) -> Unit
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(FoodCategory.COOKED) }
     var quantityKg by remember { mutableFloatStateOf(5f) }
     var description by remember { mutableStateOf("") }
-    var prepTimeText by remember { mutableStateOf("Prepared 30 mins ago") }
+    var prepHoursAgo by remember { mutableIntStateOf(1) }
+    var prepTimeText by remember { mutableStateOf("Prepared 1 hr ago") }
+    var pickupWindow by remember { mutableStateOf("Immediate (Within 1 hr)") }
     var isVeg by remember { mutableStateOf(true) }
     var pickupAddress by remember {
         mutableStateOf(suggestedLocations.firstOrNull()?.address ?: "100ft Road, Indiranagar, Bengaluru")
     }
     var pinX by remember { mutableFloatStateOf(0.45f) }
     var pinY by remember { mutableFloatStateOf(0.45f) }
+
     var pickedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var samplePhotoAttached by remember { mutableStateOf(false) }
+
+    // Smart Feature C: AI Food Freshness Checker State
+    var isAnalyzingFreshness by remember { mutableStateOf(false) }
+    var freshnessResult by remember { mutableStateOf<AiFreshnessResult?>(null) }
 
     val initialExpiry = remember { System.currentTimeMillis() + 2 * 3600_000L }
     var expiresAtMillis by remember { mutableLongStateOf(initialExpiry) }
@@ -376,7 +364,11 @@ private fun AddDonationModalSheet(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) pickedImageUri = uri
+        if (uri != null) {
+            pickedImageUri = uri
+            samplePhotoAttached = false
+            freshnessResult = null
+        }
     }
 
     val dateFormatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
@@ -384,7 +376,7 @@ private fun AddDonationModalSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CreamBackground
+        containerColor = MaterialTheme.colorScheme.background
     ) {
         Column(
             modifier = Modifier
@@ -402,7 +394,7 @@ private fun AddDonationModalSheet(
                 Text(
                     text = "Post Surplus Food",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = DarkText
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
@@ -415,13 +407,11 @@ private fun AddDonationModalSheet(
                 label = { Text("Food Name * (e.g. Veg Pulao & Raita)") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("add_food_title_input")
+                modifier = Modifier.fillMaxWidth().testTag("add_food_title_input")
             )
 
-            // Category Chips
-            Text("Category", style = MaterialTheme.typography.titleSmall, color = DarkText)
+            // Category Chips (Cooked / Packaged / Bakery / Fruits / Dairy / Beverages)
+            Text("Category", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -442,37 +432,35 @@ private fun AddDonationModalSheet(
             // Veg / Non-Veg Toggle
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = PureWhite,
-                border = BorderStroke(1.dp, SubtleBorder)
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         VegNonVegBadge(isVeg = isVeg)
                         Column {
                             Text(
                                 text = if (isVeg) "Pure Vegetarian" else "Contains Non-Veg",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = DarkText
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Helps NGOs filter dietary needs",
+                                text = "Used by NGOs & AI Freshness Checker",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Switch(
                         checked = isVeg,
-                        onCheckedChange = { isVeg = it },
+                        onCheckedChange = {
+                            isVeg = it
+                            freshnessResult = null
+                        },
                         colors = SwitchDefaults.colors(checkedTrackColor = ForestGreen)
                     )
                 }
@@ -482,17 +470,14 @@ private fun AddDonationModalSheet(
             val servings = (quantityKg * 4).roundToInt().coerceAtLeast(2)
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = PureWhite,
-                border = BorderStroke(1.dp, SubtleBorder)
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Quantity", style = MaterialTheme.typography.titleSmall, color = DarkText)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Quantity", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         Text(
-                            text = "${quantityKg.roundToInt()} kg (~$servings meals)",
+                            text = "${quantityKg.roundToInt()} kg (~$servings servings)",
                             style = MaterialTheme.typography.titleSmall,
                             color = ForestGreen,
                             fontWeight = FontWeight.Bold
@@ -502,10 +487,7 @@ private fun AddDonationModalSheet(
                         value = quantityKg,
                         onValueChange = { quantityKg = it },
                         valueRange = 1f..50f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = ForestGreen,
-                            activeTrackColor = ForestGreen
-                        )
+                        colors = SliderDefaults.colors(thumbColor = ForestGreen, activeTrackColor = ForestGreen)
                     )
                 }
             }
@@ -517,136 +499,264 @@ private fun AddDonationModalSheet(
                 minLines = 2,
                 maxLines = 3,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("add_food_desc_input")
+                modifier = Modifier.fillMaxWidth().testTag("add_food_desc_input")
             )
 
-            // Prep Time Quick Select
-            Text("Preparation Time", style = MaterialTheme.typography.titleSmall, color = DarkText)
+            // Preparation Time (controls AI Freshness Heuristic)
+            Text("Preparation Time", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+            val prepOptions = listOf(
+                "Prepared 30 mins ago" to 1,
+                "Prepared 1 hr ago" to 1,
+                "Prepared 4 hrs ago" to 4,
+                "Prepared 7 hrs ago" to 7
+            )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Just cooked", "Prepared 30 mins ago", "Prepared 1 hr ago", "Baked today").forEach { prep ->
+                prepOptions.forEach { (label, hrs) ->
                     FilterChip(
-                        selected = prepTimeText == prep,
-                        onClick = { prepTimeText = prep },
-                        label = { Text(prep) }
+                        selected = prepTimeText == label,
+                        onClick = {
+                            prepTimeText = label
+                            prepHoursAgo = hrs
+                            freshnessResult = null
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+
+            // Pickup Window Scheduling
+            Text("Donor Pickup Window", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Immediate (Within 1 hr)", "Within 2 hours", "Evening 6-8 PM").forEach { win ->
+                    FilterChip(
+                        selected = pickupWindow == win,
+                        onClick = { pickupWindow = win },
+                        label = { Text(win) }
                     )
                 }
             }
 
             // Expiry Date + Time Picker
-            Text("Safe Pickup Deadline", style = MaterialTheme.typography.titleSmall, color = DarkText)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Text("Expiry / Safe Pickup Deadline", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { showDatePicker = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
+                    modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Date", maxLines = 1)
+                    Text("Pick Date", maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = { showTimePicker = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
+                    modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Time", maxLines = 1)
+                    Text("Pick Time", maxLines = 1)
                 }
             }
             Text(
-                text = "Expires: ${dateFormatter.format(Date(expiresAtMillis))}",
+                text = "Deadline: ${dateFormatter.format(Date(expiresAtMillis))}",
                 style = MaterialTheme.typography.labelMedium,
-                color = ForestGreenDark,
+                color = ForestGreen,
                 fontWeight = FontWeight.SemiBold
             )
 
-            // Image Upload via Zero-Permission Android Photo Picker
+            // Image Upload + Sample Photo Trigger for AI Freshness Checker
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    }
-                    .testTag("add_food_photo_picker"),
-                shape = RoundedCornerShape(14.dp),
-                color = PureWhite,
-                border = BorderStroke(1.dp, SubtleBorder)
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                if (pickedImageUri != null) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .testTag("add_food_photo_picker"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AsyncImage(
-                            model = pickedImageUri,
-                            contentDescription = "Selected food photo",
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
-                        )
+                        if (pickedImageUri != null) {
+                            AsyncImage(
+                                model = pickedImageUri,
+                                contentDescription = "Uploaded food photo",
+                                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else if (samplePhotoAttached) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_food_thali),
+                                contentDescription = "Sample food photo",
+                                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(Icons.Default.AddAPhoto, contentDescription = null, tint = ForestGreen)
+                        }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Photo attached", style = MaterialTheme.typography.titleSmall, color = ForestGreen)
-                            Text("Tap to change image", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                            Text(
+                                text = when {
+                                    pickedImageUri != null -> "Gallery photo uploaded"
+                                    samplePhotoAttached -> "Kitchen dish photo attached"
+                                    else -> "Upload Food Photo (Gallery / Sample)"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Upload photo to unlock AI Food Freshness Checker",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Default.AddAPhoto, contentDescription = null, tint = ForestGreen)
-                        Column {
-                            Text("Upload Food Photo (Optional)", style = MaterialTheme.typography.titleSmall, color = DarkText)
-                            Text("Pick from gallery — default studio photo used if skipped", style = MaterialTheme.typography.labelSmall, color = MutedText)
+
+                    if (pickedImageUri == null && !samplePhotoAttached) {
+                        TextButton(
+                            onClick = {
+                                samplePhotoAttached = true
+                                freshnessResult = null
+                            },
+                            modifier = Modifier.testTag("use_sample_photo_button")
+                        ) {
+                            Text("Attach Sample Kitchen Photo (Viva Demo)", color = ForestGreen)
+                        }
+                    }
+
+                    // Smart Feature C: AI Food Freshness Checker Button + Result Card
+                    if (pickedImageUri != null || samplePhotoAttached) {
+                        Button(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                scope.launch {
+                                    isAnalyzingFreshness = true
+                                    freshnessResult = null
+                                    delay(2000L) // 2 sec AI scanning simulation + real pixel analysis
+                                    freshnessResult = analyzeFoodFreshnessOnDevice(
+                                        context = context,
+                                        imageUriString = pickedImageUri?.toString(),
+                                        isVeg = isVeg,
+                                        prepHoursAgo = prepHoursAgo
+                                    )
+                                    isAnalyzingFreshness = false
+                                }
+                            },
+                            enabled = !isAnalyzingFreshness,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreenDark),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("check_freshness_ai_button")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isAnalyzingFreshness) "Analyzing Freshness..." else "Check Freshness with AI",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (isAnalyzingFreshness) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                                color = FreshGreen
+                            )
+                            Text(
+                                text = "Scanning brightness, color tone & prep safety window...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    freshnessResult?.let { ai ->
+                        val (badgeBg, accentColor) = when (ai.status) {
+                            FreshnessStatus.FRESH -> FreshGreenSoft to ForestGreen
+                            FreshnessStatus.EAT_SOON -> WarningOrangeSoft to WarningOrange
+                            FreshnessStatus.NOT_SAFE -> UrgentRedSoft to UrgentRed
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = badgeBg,
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth().testTag("ai_freshness_result_card")
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "AI Score: ${ai.scorePercent}% • ${ai.status.label}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Confidence ${ai.confidencePercent}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { ai.scorePercent / 100f },
+                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                                    color = accentColor,
+                                    trackColor = PureWhite
+                                )
+                                Text(
+                                    text = "Recommendation: ${ai.recommendation}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = ai.analysisSummary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Pickup Address + Map Pin Picker
             OutlinedTextField(
                 value = pickupAddress,
                 onValueChange = { pickupAddress = it; validationError = null },
                 label = { Text("Pickup Address *") },
                 leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("add_food_address_input")
+                modifier = Modifier.fillMaxWidth().testTag("add_food_address_input")
             )
 
             InteractiveMapPinPicker(
                 selectedX = pinX,
                 selectedY = pinY,
-                onPickCoordinates = { nx, ny ->
-                    pinX = nx
-                    pinY = ny
-                }
+                onPickCoordinates = { nx, ny -> pinX = nx; pinY = ny }
             )
 
             if (validationError != null) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = WarningOrangeSoft
-                ) {
+                Surface(shape = RoundedCornerShape(12.dp), color = UrgentRedSoft) {
                     Text(
                         text = validationError!!,
                         style = MaterialTheme.typography.bodySmall,
@@ -658,6 +768,7 @@ private fun AddDonationModalSheet(
 
             Button(
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     when {
                         title.trim().length < 3 -> validationError = "Please enter a food name (at least 3 characters)."
                         description.trim().length < 6 -> validationError = "Please add a short description for NGOs."
@@ -665,9 +776,12 @@ private fun AddDonationModalSheet(
                         expiresAtMillis <= System.currentTimeMillis() + 5 * 60_000L -> {
                             validationError = "Pickup deadline must be at least 10 minutes in the future."
                         }
+                        freshnessResult?.status == FreshnessStatus.NOT_SAFE -> {
+                            validationError = "AI Freshness Checker marked this batch Not Safe. Do not donate."
+                        }
                         else -> {
-                            val distKm = (((pinX - 0.5f) * (pinX - 0.5f) + (pinY - 0.5f) * (pinY - 0.5f)) * 12f + 0.8f)
-                            val roundedDist = (distKm * 10f).roundToInt() / 10f
+                            val lat = 12.9716 + (0.5f - pinY) * 0.05
+                            val lng = 77.5946 + (pinX - 0.5f) * 0.06
                             onSubmit(
                                 title,
                                 category,
@@ -678,8 +792,10 @@ private fun AddDonationModalSheet(
                                 expiresAtMillis,
                                 isVeg,
                                 pickupAddress,
-                                MapPinLocation(pickupAddress, pinX, pinY, roundedDist),
-                                pickedImageUri?.toString()
+                                pickupWindow,
+                                MapPinLocation(pickupAddress, pinX, pinY, lat, lng),
+                                pickedImageUri?.toString(),
+                                freshnessResult?.scorePercent
                             )
                         }
                     }
@@ -717,12 +833,8 @@ private fun AddDonationModalSheet(
                     showDatePicker = false
                 }) { Text("Confirm") }
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
+        ) { DatePicker(state = datePickerState) }
     }
 
     if (showTimePicker) {
@@ -746,9 +858,7 @@ private fun AddDonationModalSheet(
                     showTimePicker = false
                 }) { Text("Set Time") }
             },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } }
         )
     }
 }

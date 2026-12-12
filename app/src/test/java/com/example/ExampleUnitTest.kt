@@ -2,8 +2,11 @@ package com.example
 
 import com.example.model.DeliveryStage
 import com.example.model.DonationStatus
+import com.example.model.ImpactLevel
 import com.example.model.UserRole
 import com.example.ui.components.formatCountdown
+import com.example.util.calculateHaversineDistanceKm
+import com.example.util.getImpactLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,6 +27,16 @@ class ExampleUnitTest {
         val (textExpired, expiredFlag) = formatCountdown(now - 1000L, now)
         assertTrue(expiredFlag)
         assertEquals("Expired", textExpired)
+    }
+
+    @Test
+    fun haversine_calculatesDistanceAndImpactLevels() {
+        val distKm = calculateHaversineDistanceKm(12.9716, 77.5946, 12.9784, 77.6408)
+        assertTrue(distKm in 4.0f..6.5f)
+        assertEquals(ImpactLevel.BRONZE, getImpactLevel(20))
+        assertEquals(ImpactLevel.SILVER, getImpactLevel(142))
+        assertEquals(ImpactLevel.GOLD, getImpactLevel(420))
+        assertEquals(ImpactLevel.FOOD_HERO, getImpactLevel(890))
     }
 
     @Test

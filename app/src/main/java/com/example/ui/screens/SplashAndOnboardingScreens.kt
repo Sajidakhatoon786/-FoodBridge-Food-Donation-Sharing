@@ -27,11 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.DeliveryDining
-import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,22 +46,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.CreamBackground
-import com.example.ui.theme.DarkText
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDark
-import com.example.ui.theme.FreshGreen
 import com.example.ui.theme.FreshGreenSoft
-import com.example.ui.theme.MutedText
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SubtleBorder
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -69,7 +66,7 @@ import kotlinx.coroutines.launch
 fun SplashScreen(
     onFinished: () -> Unit
 ) {
-    val scale = remember { Animatable(0.7f) }
+    val scale = remember { Animatable(0.72f) }
 
     LaunchedEffect(Unit) {
         scale.animateTo(
@@ -124,28 +121,11 @@ fun SplashScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(28.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = PureWhite.copy(alpha = 0.14f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Eco,
-                        contentDescription = null,
-                        tint = FreshGreenSoft,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Zero Waste • Hyperlocal Rescue",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = PureWhite
-                    )
-                }
-            }
+            CircularProgressIndicator(
+                color = FreshGreenSoft,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(28.dp)
+            )
         }
     }
 }
@@ -162,25 +142,26 @@ private data class OnboardingSlide(
 fun OnboardingScreen(
     onGetStarted: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val slides = remember {
         listOf(
             OnboardingSlide(
-                title = "Share Surplus Meals in 30 Seconds",
-                subtitle = "Hotels, restaurants, weddings, and individuals can list fresh surplus food with safety deadlines before it goes to waste.",
+                title = "1. Donate Surplus",
+                subtitle = "Hotels, restaurants, weddings, and individuals list surplus meals with AI freshness check and pickup deadlines.",
                 badge = "40% Food Wasted in India",
                 icon = Icons.Default.Restaurant,
                 imageRes = R.drawable.img_hero_food_share
             ),
             OnboardingSlide(
-                title = "Smart NGO & Volunteer Matching",
-                subtitle = "Nearby NGOs discover verified batches sorted by shortest distance and live expiry countdown so hot meals never spoil.",
-                badge = "Hyperlocal Real-Time Match",
+                title = "2. Connect NGO",
+                subtitle = "Nearby NGOs discover verified batches using Haversine distance and live expiry countdowns before food spoils.",
+                badge = "Smart Hyperlocal Match",
                 icon = Icons.Default.VolunteerActivism,
                 imageRes = R.drawable.img_food_thali
             ),
             OnboardingSlide(
-                title = "Live Tracking & Verified Impact",
-                subtitle = "Volunteers track pickup to shelter delivery step-by-step while every rescued meal updates your community impact score.",
+                title = "3. Save Meals",
+                subtitle = "Volunteer riders track pickup to shelter delivery step-by-step while unlocking impact badges and CO₂ savings.",
                 badge = "12,480+ Meals Rescued",
                 icon = Icons.Default.DeliveryDining,
                 imageRes = R.drawable.img_food_biryani
@@ -194,7 +175,7 @@ fun OnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBackground)
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp)
     ) {
@@ -221,18 +202,21 @@ fun OnboardingScreen(
                 Text(
                     text = "FoodBridge",
                     style = MaterialTheme.typography.titleMedium,
-                    color = ForestGreenDark,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
             }
             TextButton(
-                onClick = onGetStarted,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onGetStarted()
+                },
                 modifier = Modifier.testTag("onboarding_skip_button")
             ) {
                 Text(
                     text = "Skip",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -257,7 +241,7 @@ fun OnboardingScreen(
                         .height(270.dp),
                     shape = RoundedCornerShape(24.dp),
                     shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, SubtleBorder)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Box {
                         Image(
@@ -300,21 +284,20 @@ fun OnboardingScreen(
                 Text(
                     text = slide.title,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = DarkText,
+                    color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = slide.subtitle,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MutedText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
             }
         }
 
-        // Page Indicators
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -330,7 +313,7 @@ fun OnboardingScreen(
                         .height(8.dp)
                         .width(if (active) 28.dp else 8.dp)
                         .clip(CircleShape)
-                        .background(if (active) ForestGreen else SubtleBorder)
+                        .background(if (active) ForestGreen else MaterialTheme.colorScheme.outline)
                 )
             }
         }
@@ -338,6 +321,7 @@ fun OnboardingScreen(
         val isLast = pagerState.currentPage == slides.lastIndex
         Button(
             onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (isLast) {
                     onGetStarted()
                 } else {
@@ -362,10 +346,7 @@ fun OnboardingScreen(
                 color = PureWhite
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null
-            )
+            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
         }
     }
 }

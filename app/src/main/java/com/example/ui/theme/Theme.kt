@@ -3,11 +3,12 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val FoodBridgeColorScheme = lightColorScheme(
+private val FoodBridgeLightColorScheme = lightColorScheme(
     primary = ForestGreen,
     onPrimary = PureWhite,
     primaryContainer = FreshGreenSoft,
@@ -22,13 +23,37 @@ private val FoodBridgeColorScheme = lightColorScheme(
     onBackground = DarkText,
     surface = PureWhite,
     onSurface = DarkText,
-    surfaceVariant = CreamSurfaceVariant,
+    surfaceVariant = LightGrey,
     onSurfaceVariant = MutedText,
     outline = SubtleBorder,
     error = UrgentRed,
     onError = PureWhite,
     errorContainer = UrgentRedSoft,
     onErrorContainer = UrgentRed
+)
+
+private val FoodBridgeDarkColorScheme = darkColorScheme(
+    primary = FreshGreen,
+    onPrimary = PureWhite,
+    primaryContainer = ForestGreenDark,
+    onPrimaryContainer = FreshGreenSoft,
+    secondary = ForestGreen,
+    onSecondary = PureWhite,
+    secondaryContainer = DarkSurfaceVariant,
+    onSecondaryContainer = DarkOnSurface,
+    tertiary = WarningOrange,
+    onTertiary = PureWhite,
+    background = DarkBg,
+    onBackground = DarkOnSurface,
+    surface = DarkSurface,
+    onSurface = DarkOnSurface,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkMutedText,
+    outline = DarkBorder,
+    error = UrgentRed,
+    onError = PureWhite,
+    errorContainer = UrgentRed.copy(alpha = 0.22f),
+    onErrorContainer = UrgentRedSoft
 )
 
 val FoodBridgeShapes = Shapes(
@@ -41,10 +66,11 @@ val FoodBridgeShapes = Shapes(
 
 @Composable
 fun FoodBridgeTheme(
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = FoodBridgeColorScheme,
+        colorScheme = if (darkTheme) FoodBridgeDarkColorScheme else FoodBridgeLightColorScheme,
         typography = FoodBridgeTypography,
         shapes = FoodBridgeShapes,
         content = content

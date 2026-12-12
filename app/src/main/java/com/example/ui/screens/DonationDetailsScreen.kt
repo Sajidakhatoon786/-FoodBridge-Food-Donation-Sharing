@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,24 +28,35 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,47 +69,44 @@ import com.example.ui.components.FoodImage
 import com.example.ui.components.InfoPill
 import com.example.ui.components.InteractiveSimulatedMapView
 import com.example.ui.components.VegNonVegBadge
-import com.example.ui.theme.CreamBackground
-import com.example.ui.theme.DarkText
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDark
 import com.example.ui.theme.FreshGreen
 import com.example.ui.theme.FreshGreenSoft
-import com.example.ui.theme.MutedText
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SubtleBorder
+import com.example.viewmodel.FoodBridgeUiState
 
 @Composable
 fun DonationDetailsScreen(
     donation: FoodDonation,
     currentTimeMillis: Long,
     onBack: () -> Unit,
-    onRequestDonation: () -> Unit,
+    onRequestDonation: (pickupSlot: String) -> Unit,
     onAdvanceStatus: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+
+    var selectedSlot by remember { mutableStateOf("Now") }
+    var customSlotText by remember { mutableStateOf("In 45 mins") }
+    val slotOptions = listOf("Now", "In 30 min", "In 1 hour", "Custom")
 
     BackHandler(onBack = onBack)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBackground)
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 96.dp)
+                .padding(bottom = 104.dp)
         ) {
-            // Big Hero Image
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(270.dp)
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().height(265.dp)) {
                 FoodImage(
                     imageKey = donation.imageKey,
                     customUri = donation.customImageUri,
@@ -105,21 +114,16 @@ fun DonationDetailsScreen(
                     modifier = Modifier.fillMaxSize()
                 )
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(16.dp),
                     shape = CircleShape,
                     color = PureWhite.copy(alpha = 0.92f),
                     shadowElevation = 4.dp
                 ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("details_back_button")
-                    ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("details_back_button")) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = DarkText
+                            tint = com.example.ui.theme.DarkText
                         )
                     }
                 }
@@ -128,9 +132,7 @@ fun DonationDetailsScreen(
                     expiresAtMillis = donation.expiresAtMillis,
                     currentTimeMillis = currentTimeMillis,
                     status = donation.status,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp)
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                 )
             }
 
@@ -143,16 +145,9 @@ fun DonationDetailsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         VegNonVegBadge(isVeg = donation.isVeg)
-                        Text(
-                            text = donation.category.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ForestGreen
-                        )
+                        Text(text = donation.category.label, style = MaterialTheme.typography.labelLarge, color = ForestGreen)
                     }
                     DonationStatusBadge(status = donation.status)
                 }
@@ -160,101 +155,115 @@ fun DonationDetailsScreen(
                 Text(
                     text = donation.title,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = DarkText
+                    color = MaterialTheme.colorScheme.onBackground
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     InfoPill(text = "${donation.quantityKg} kg")
                     InfoPill(text = "${donation.servings} meals")
-                    InfoPill(text = "${donation.distanceKm} km away")
+                    InfoPill(text = "${donation.distanceKm} km")
+                    donation.freshnessScore?.let { InfoPill(text = "AI Fresh $it%") }
                 }
 
                 Text(
                     text = donation.description,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                // Donor Info + Rating Card
+                // Donor Info + Rating
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = PureWhite,
-                    border = BorderStroke(1.dp, SubtleBorder)
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = CircleShape,
-                            color = FreshGreenSoft
-                        ) {
+                        Surface(modifier = Modifier.size(46.dp), shape = CircleShape, color = FreshGreenSoft) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Restaurant, contentDescription = null, tint = ForestGreen)
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = donation.donorName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = DarkText
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(donation.donorName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                                 if (donation.donorVerified) {
-                                    Icon(
-                                        Icons.Default.Verified,
-                                        contentDescription = "Verified",
-                                        tint = FreshGreen,
-                                        modifier = Modifier.size(16.dp)
+                                    Icon(Icons.Default.Verified, contentDescription = "Verified", tint = FreshGreen, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.AccessTime, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                                Text("${donation.prepTimeText} • Window: ${donation.pickupWindow}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Surface(shape = RoundedCornerShape(10.dp), color = FreshGreenSoft) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Star, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(14.dp))
+                                Text("${donation.donorRating}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = ForestGreenDark)
+                            }
+                        }
+                    }
+                }
+
+                // Pickup Scheduling (Smart Feature H)
+                if (donation.status == DonationStatus.AVAILABLE) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Schedule, contentDescription = null, tint = ForestGreen)
+                                Text("Select Pickup Time Slot", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                slotOptions.forEach { slot ->
+                                    FilterChip(
+                                        selected = selectedSlot == slot,
+                                        onClick = { selectedSlot = slot },
+                                        label = { Text(slot) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ForestGreen,
+                                            selectedLabelColor = PureWhite
+                                        )
                                     )
                                 }
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.AccessTime,
-                                    contentDescription = null,
-                                    tint = MutedText,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = donation.prepTimeText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MutedText
+                            if (selectedSlot == "Custom") {
+                                OutlinedTextField(
+                                    value = customSlotText,
+                                    onValueChange = { customSlotText = it },
+                                    label = { Text("Custom Pickup Time") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = FreshGreenSoft
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Star,
-                                    contentDescription = null,
-                                    tint = ForestGreen,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "${donation.donorRating}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ForestGreenDark
-                                )
-                            }
+                            Icon(Icons.Default.Schedule, contentDescription = null, tint = ForestGreenDark)
+                            Text(
+                                text = "Scheduled Pickup Slot: ${donation.selectedPickupSlot}",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = ForestGreenDark
+                            )
                         }
                     }
                 }
@@ -262,29 +271,15 @@ fun DonationDetailsScreen(
                 // Pickup Location + Open in Maps
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = PureWhite,
-                    border = BorderStroke(1.dp, SubtleBorder)
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.LocationOn, contentDescription = null, tint = ForestGreen)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Pickup Location",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MutedText
-                                )
-                                Text(
-                                    text = donation.pickupAddress,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = DarkText
-                                )
+                                Text("Pickup Location", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(donation.pickupAddress, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
 
@@ -297,6 +292,7 @@ fun DonationDetailsScreen(
 
                         OutlinedButton(
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val geoUri = Uri.parse(
                                     "geo:${donation.latitude},${donation.longitude}?q=${Uri.encode(donation.pickupAddress)}"
                                 )
@@ -307,10 +303,7 @@ fun DonationDetailsScreen(
                                     onShowMessage("Navigation ready: ${donation.pickupAddress} (${donation.distanceKm} km)")
                                 }
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("open_in_maps_button"),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("open_in_maps_button"),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Default.Directions, contentDescription = null, tint = ForestGreen)
@@ -320,22 +313,14 @@ fun DonationDetailsScreen(
                     }
                 }
 
-                // Live Status Timeline
                 if (donation.deliveryStage != null) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = PureWhite,
-                        border = BorderStroke(1.dp, SubtleBorder)
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Live Rescue Timeline",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = DarkText
-                            )
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Live Rescue Timeline", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                             DeliveryTimelineStepper(stage = donation.deliveryStage)
                         }
                     }
@@ -343,40 +328,31 @@ fun DonationDetailsScreen(
             }
         }
 
-        // Bottom Sticky CTA Bar
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars),
-            color = PureWhite,
+            color = MaterialTheme.colorScheme.surface,
             shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, SubtleBorder)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 when (donation.status) {
                     DonationStatus.AVAILABLE -> {
                         Button(
-                            onClick = onRequestDonation,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("details_request_button"),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val slot = if (selectedSlot == "Custom") customSlotText.ifBlank { "Custom" } else selectedSlot
+                                onRequestDonation(slot)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("details_request_button"),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
                         ) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Request Donation (${donation.servings} Meals)",
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                            Text("Request Donation (${donation.servings} Meals)", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                     DonationStatus.REQUESTED, DonationStatus.ACCEPTED, DonationStatus.PICKED_UP -> {
@@ -387,11 +363,11 @@ fun DonationDetailsScreen(
                             else -> ""
                         }
                         Button(
-                            onClick = onAdvanceStatus,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("details_advance_status_button"),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onAdvanceStatus()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("details_advance_status_button"),
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ForestGreen)
                         ) {
@@ -399,11 +375,7 @@ fun DonationDetailsScreen(
                         }
                     }
                     DonationStatus.COMPLETED -> {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = FreshGreenSoft
-                        ) {
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = FreshGreenSoft) {
                             Text(
                                 text = "Rescued & Delivered! ${donation.servings} meals saved.",
                                 style = MaterialTheme.typography.titleSmall,
@@ -413,15 +385,11 @@ fun DonationDetailsScreen(
                         }
                     }
                     DonationStatus.EXPIRED -> {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = com.example.ui.theme.ExpiredGreySoft
-                        ) {
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = com.example.ui.theme.ExpiredGreySoft) {
                             Text(
                                 text = "Pickup window has expired for food safety.",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MutedText,
+                                color = com.example.ui.theme.ExpiredGrey,
                                 modifier = Modifier.padding(14.dp)
                             )
                         }

@@ -1,8 +1,10 @@
 package com.example.ui.components
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,32 +33,27 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,32 +66,32 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.model.AppNotification
-import com.example.model.AppUser
 import com.example.model.DeliveryStage
 import com.example.model.DonationStatus
 import com.example.model.FoodCategory
 import com.example.model.FoodDonation
 import com.example.model.FoodImageKey
-import com.example.model.MapPinLocation
-import com.example.model.UserRole
-import com.example.ui.theme.CreamBackground
-import com.example.ui.theme.CreamSurfaceVariant
+import com.example.model.MatchedNgoPreview
 import com.example.ui.theme.DarkText
 import com.example.ui.theme.ExpiredGrey
 import com.example.ui.theme.ExpiredGreySoft
@@ -103,14 +101,11 @@ import com.example.ui.theme.FreshGreen
 import com.example.ui.theme.FreshGreenSoft
 import com.example.ui.theme.InfoBlue
 import com.example.ui.theme.InfoBlueSoft
-import com.example.ui.theme.MutedText
 import com.example.ui.theme.NonVegBrown
 import com.example.ui.theme.PickedPurple
 import com.example.ui.theme.PickedPurpleSoft
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SubtleBorder
 import com.example.ui.theme.UrgentRed
-import com.example.ui.theme.UrgentRedSoft
 import com.example.ui.theme.VegGreen
 import com.example.ui.theme.WarningOrange
 import com.example.ui.theme.WarningOrangeSoft
@@ -130,6 +125,282 @@ fun formatCountdown(expiresAtMillis: Long, currentTimeMillis: Long): Pair<String
         String.format("%02dm %02ds", minutes, seconds)
     }
     return formatted to isUrgent
+}
+
+@Composable
+fun DeveloperCreditFooter(
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("developer_credit_footer"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "Developed by Sajida Khatoon",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Email,
+                    contentDescription = "Email Sajida Khatoon",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Email: wahidaakhter908@gmail.com",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        textDecoration = TextDecoration.Underline
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val intent = Intent(Intent.ACTION_SENDTO).apply {
+                                data = Uri.parse("mailto:wahidaakhter908@gmail.com")
+                                putExtra(Intent.EXTRA_SUBJECT, "FoodBridge Android App Inquiry")
+                            }
+                            try {
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                onMessage("Email: wahidaakhter908@gmail.com")
+                            }
+                        }
+                        .testTag("footer_email_link")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Phone,
+                    contentDescription = "Call +91 7979990326",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Email: wahidaakhter908@gmail.com | Contact: +91 7979990326",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        textDecoration = TextDecoration.Underline
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+                                data = Uri.parse("tel:+917979990326")
+                            }
+                            try {
+                                context.startActivity(dialIntent)
+                            } catch (_: Exception) {
+                                onMessage("Contact: +91 7979990326")
+                            }
+                        }
+                        .testTag("footer_phone_link")
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+            )
+
+            Text(
+                text = "FoodBridge - Good Food Deserves a Second Chance",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun ShimmerDonationSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val translateAnim by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerOffset"
+    )
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        ),
+        start = Offset(translateAnim - 300f, 0f),
+        end = Offset(translateAnim, 220f)
+    )
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(145.dp)
+                    .background(shimmerBrush)
+            )
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.7f)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(shimmerBrush)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(shimmerBrush)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SmartNgoMatchDialog(
+    donationTitle: String,
+    matchedNgos: List<MatchedNgoPreview>,
+    onSendToAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Surface(
+                modifier = Modifier.size(52.dp),
+                shape = CircleShape,
+                color = FreshGreenSoft
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = ForestGreen
+                    )
+                }
+            }
+        },
+        title = {
+            Text(
+                text = "${matchedNgos.size} NGOs matched nearby!",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Smart Haversine matching found verified partners closest to '$donationTitle':",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                matchedNgos.forEach { ngo ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Verified,
+                                    contentDescription = null,
+                                    tint = FreshGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = ngo.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = "${ngo.distanceKm} km",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = ForestGreen
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSendToAll()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.testTag("send_request_all_ngos_button")
+            ) {
+                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Send Request to All")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Later")
+            }
+        }
+    )
 }
 
 @Composable
@@ -225,7 +496,7 @@ fun ExpiryCountdownChip(
     val infiniteTransition = rememberInfiniteTransition(label = "urgentPulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (isUrgent && status != DonationStatus.EXPIRED) 1.05f else 1f,
+        targetValue = if (isUrgent && status != DonationStatus.EXPIRED) 1.06f else 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(650, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -236,7 +507,7 @@ fun ExpiryCountdownChip(
     val bgColor = when {
         status == DonationStatus.COMPLETED -> FreshGreenSoft
         isUrgent -> UrgentRed
-        else -> Color(0xFF1A1A1A).copy(alpha = 0.80f)
+        else -> DarkText.copy(alpha = 0.82f)
     }
     val contentColor = if (status == DonationStatus.COMPLETED) ForestGreen else PureWhite
 
@@ -271,7 +542,7 @@ fun AnimatedCounterText(
     targetValue: Int,
     suffix: String = "",
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineMedium,
-    color: Color = DarkText
+    color: Color = MaterialTheme.colorScheme.onSurface
 ) {
     val animated by animateIntAsState(
         targetValue = targetValue,
@@ -290,19 +561,24 @@ fun FoodDonationCard(
     donation: FoodDonation,
     currentTimeMillis: Long,
     onCardClick: () -> Unit,
+    isBestMatch: Boolean = false,
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier = modifier
             .fillMaxWidth()
             .testTag("donation_card_${donation.id}")
             .clickable(onClick = onCardClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = BorderStroke(1.dp, SubtleBorder)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        border = BorderStroke(
+            width = if (isBestMatch) 1.5.dp else 1.dp,
+            color = if (isBestMatch) FreshGreen else MaterialTheme.colorScheme.outline
+        )
     ) {
         Column {
             Box(
@@ -316,7 +592,6 @@ fun FoodDonationCard(
                     contentDescription = donation.title,
                     modifier = Modifier.fillMaxSize()
                 )
-                // Top Left: Veg badge + Category
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -337,8 +612,32 @@ fun FoodDonationCard(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+                    if (isBestMatch) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = ForestGreen
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = PureWhite,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Best Match for You",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite
+                                )
+                            }
+                        }
+                    }
                 }
-                // Top Right: Live Countdown
                 ExpiryCountdownChip(
                     expiresAtMillis = donation.expiresAtMillis,
                     currentTimeMillis = currentTimeMillis,
@@ -347,7 +646,6 @@ fun FoodDonationCard(
                         .align(Alignment.TopEnd)
                         .padding(12.dp)
                 )
-                // Bottom Left: Distance Pill
                 Surface(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -388,7 +686,7 @@ fun FoodDonationCard(
                     Text(
                         text = donation.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = DarkText,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -404,7 +702,7 @@ fun FoodDonationCard(
                     Text(
                         text = donation.donorName,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MutedText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -447,20 +745,26 @@ fun FoodDonationCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         InfoPill(text = "${donation.quantityKg} kg")
                         InfoPill(text = "${donation.servings} meals")
+                        donation.freshnessScore?.let { score ->
+                            InfoPill(text = "AI $score%")
+                        }
                     }
 
                     if (actionLabel != null && onActionClick != null) {
                         Button(
-                            onClick = onActionClick,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onActionClick()
+                            },
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ForestGreen,
                                 contentColor = PureWhite
                             ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("card_action_${donation.id}")
@@ -482,13 +786,13 @@ fun InfoPill(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = CreamSurfaceVariant
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = DarkText,
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }
@@ -512,7 +816,7 @@ fun DeliveryTimelineStepper(
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(RoundedCornerShape(50))
-                .background(CreamSurfaceVariant)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Box(
                 modifier = Modifier
@@ -530,7 +834,7 @@ fun DeliveryTimelineStepper(
             stages.forEach { step ->
                 val reached = step.stepIndex <= stage.stepIndex
                 val dotColor by animateColorAsState(
-                    targetValue = if (reached) ForestGreen else SubtleBorder,
+                    targetValue = if (reached) ForestGreen else MaterialTheme.colorScheme.outline,
                     label = "stepColor"
                 )
                 Column(
@@ -558,7 +862,7 @@ fun DeliveryTimelineStepper(
                         text = step.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (reached) FontWeight.Bold else FontWeight.Normal,
-                        color = if (reached) ForestGreenDark else MutedText,
+                        color = if (reached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
                 }
@@ -581,13 +885,12 @@ fun InteractiveSimulatedMapView(
             .height(height)
             .clip(RoundedCornerShape(20.dp))
             .background(Color(0xFFEAF3EC))
-            .border(1.dp, SubtleBorder, RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // Soft city park zones
             drawRoundRect(
                 color = Color(0xFFD6EBD9),
                 topLeft = Offset(w * 0.08f, h * 0.12f),
@@ -600,7 +903,6 @@ fun InteractiveSimulatedMapView(
                 size = Size(w * 0.30f, h * 0.28f),
                 cornerRadius = CornerRadius(24f, 24f)
             )
-            // Water canal / lake
             val waterPath = Path().apply {
                 moveTo(0f, h * 0.80f)
                 quadraticTo(w * 0.35f, h * 0.70f, w * 0.65f, h * 0.86f)
@@ -612,75 +914,34 @@ fun InteractiveSimulatedMapView(
                 style = Stroke(width = 24f, cap = StrokeCap.Round)
             )
 
-            // City road grid
             val roadColor = PureWhite
             val minorRoadColor = PureWhite.copy(alpha = 0.65f)
             for (i in 1..4) {
-                drawLine(
-                    color = minorRoadColor,
-                    start = Offset(w * (i * 0.2f), 0f),
-                    end = Offset(w * (i * 0.2f), h),
-                    strokeWidth = 6f
-                )
-                drawLine(
-                    color = minorRoadColor,
-                    start = Offset(0f, h * (i * 0.2f)),
-                    end = Offset(w, h * (i * 0.2f)),
-                    strokeWidth = 6f
-                )
+                drawLine(minorRoadColor, Offset(w * (i * 0.2f), 0f), Offset(w * (i * 0.2f), h), strokeWidth = 6f)
+                drawLine(minorRoadColor, Offset(0f, h * (i * 0.2f)), Offset(w, h * (i * 0.2f)), strokeWidth = 6f)
             }
-            // Major arterial roads
-            drawLine(
-                color = roadColor,
-                start = Offset(0f, h * 0.42f),
-                end = Offset(w, h * 0.35f),
-                strokeWidth = 14f
-            )
-            drawLine(
-                color = roadColor,
-                start = Offset(w * 0.48f, 0f),
-                end = Offset(w * 0.54f, h),
-                strokeWidth = 14f
-            )
+            drawLine(roadColor, Offset(0f, h * 0.42f), Offset(w, h * 0.35f), strokeWidth = 14f)
+            drawLine(roadColor, Offset(w * 0.48f, 0f), Offset(w * 0.54f, h), strokeWidth = 14f)
 
-            // User location radar circle (center)
-            drawCircle(
-                color = InfoBlue.copy(alpha = 0.16f),
-                radius = 48f,
-                center = Offset(w * 0.5f, h * 0.5f)
-            )
-            drawCircle(
-                color = PureWhite,
-                radius = 16f,
-                center = Offset(w * 0.5f, h * 0.5f)
-            )
-            drawCircle(
-                color = InfoBlue,
-                radius = 11f,
-                center = Offset(w * 0.5f, h * 0.5f)
-            )
+            drawCircle(InfoBlue.copy(alpha = 0.16f), radius = 48f, center = Offset(w * 0.5f, h * 0.5f))
+            drawCircle(PureWhite, radius = 16f, center = Offset(w * 0.5f, h * 0.5f))
+            drawCircle(InfoBlue, radius = 11f, center = Offset(w * 0.5f, h * 0.5f))
         }
 
-        // Map neighborhood watermark labels
         Text(
             text = "Indiranagar",
             style = MaterialTheme.typography.labelSmall,
-            color = ForestGreenDark.copy(alpha = 0.65f),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 18.dp, top = 16.dp)
+            color = ForestGreenDark.copy(alpha = 0.7f),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 16.dp)
         )
         Text(
             text = "Koramangala",
             style = MaterialTheme.typography.labelSmall,
-            color = ForestGreenDark.copy(alpha = 0.65f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 14.dp)
+            color = ForestGreenDark.copy(alpha = 0.7f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 14.dp)
         )
 
-        // Food Pins
-        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val boxW = maxWidth
             val boxH = maxHeight
             donations.forEach { donation ->
@@ -726,11 +987,8 @@ fun InteractiveSimulatedMapView(
             }
         }
 
-        // Legend Pill
         Surface(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
             shape = RoundedCornerShape(12.dp),
             color = PureWhite.copy(alpha = 0.92f)
         ) {
@@ -757,10 +1015,10 @@ fun InteractiveMapPinPicker(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(170.dp)
+            .height(160.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xFFEAF3EC))
-            .border(1.dp, SubtleBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val nx = (offset.x / size.width).coerceIn(0.1f, 0.9f)
@@ -778,26 +1036,12 @@ fun InteractiveMapPinPicker(
                 drawLine(PureWhite, Offset(0f, h * i * 0.2f), Offset(w, h * i * 0.2f), strokeWidth = 5f)
             }
             val pinCenter = Offset(w * selectedX, h * selectedY)
-            drawCircle(
-                color = ForestGreen.copy(alpha = 0.20f),
-                radius = 36f,
-                center = pinCenter
-            )
-            drawCircle(
-                color = PureWhite,
-                radius = 14f,
-                center = pinCenter
-            )
-            drawCircle(
-                color = ForestGreen,
-                radius = 9f,
-                center = pinCenter
-            )
+            drawCircle(ForestGreen.copy(alpha = 0.20f), radius = 36f, center = pinCenter)
+            drawCircle(PureWhite, radius = 14f, center = pinCenter)
+            drawCircle(ForestGreen, radius = 9f, center = pinCenter)
         }
         Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(8.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
             shape = RoundedCornerShape(50),
             color = PureWhite.copy(alpha = 0.92f)
         ) {
@@ -813,21 +1057,9 @@ fun InteractiveMapPinPicker(
 
 @Composable
 private fun LegendDot(color: Color, label: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = DarkText
-        )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = DarkText)
     }
 }
 
@@ -839,9 +1071,7 @@ fun WeeklyDonationsBarChart(
     val maxVal = max(1, values.maxOfOrNull { it.second } ?: 1)
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp),
+            modifier = Modifier.fillMaxWidth().height(150.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Bottom
         ) {
@@ -861,7 +1091,7 @@ fun WeeklyDonationsBarChart(
                         text = "$count",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = ForestGreenDark
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Box(
@@ -869,15 +1099,13 @@ fun WeeklyDonationsBarChart(
                             .width(24.dp)
                             .height((105.dp * animatedRatio).coerceAtLeast(10.dp))
                             .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                            .background(
-                                if (count == maxVal) ForestGreen else FreshGreen.copy(alpha = 0.78f)
-                            )
+                            .background(if (count == maxVal) ForestGreen else FreshGreen.copy(alpha = 0.78f))
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = day,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -896,10 +1124,7 @@ fun CategoryPieChart(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Box(
-            modifier = Modifier.size(130.dp),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.size(130.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 var startAngle = -90f
                 val strokeWidth = 34f
@@ -924,20 +1149,17 @@ fun CategoryPieChart(
                     text = "$total",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = DarkText
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "Batches",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             slices.forEach { (category, count, color) ->
                 val pct = (count * 100) / total
                 Row(
@@ -945,342 +1167,21 @@ fun CategoryPieChart(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
                         Text(
                             text = category.label,
                             style = MaterialTheme.typography.bodySmall,
-                            color = DarkText
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
                         text = "$pct%",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun NotificationsBottomSheet(
-    notifications: List<AppNotification>,
-    onDismiss: () -> Unit,
-    onMarkAllRead: () -> Unit,
-    onTapNotification: (AppNotification) -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = CreamBackground
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = null,
-                        tint = ForestGreen
-                    )
-                    Text(
-                        text = "Live Alerts",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = DarkText
-                    )
-                }
-                TextButton(onClick = onMarkAllRead) {
-                    Icon(
-                        imageVector = Icons.Default.DoneAll,
-                        contentDescription = "Mark all read",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Mark all read")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (notifications.isEmpty()) {
-                Text(
-                    text = "You're all caught up! No new alerts.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedText,
-                    modifier = Modifier.padding(vertical = 24.dp)
-                )
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.height(340.dp)
-                ) {
-                    items(notifications, key = { it.id }) { item ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onTapNotification(item) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (item.isRead) PureWhite else FreshGreenSoft,
-                            border = BorderStroke(
-                                1.dp,
-                                if (item.isUrgent) UrgentRed.copy(alpha = 0.45f) else SubtleBorder
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (item.isUrgent) UrgentRed else ForestGreenDark
-                                    )
-                                    Text(
-                                        text = item.timeAgo,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MutedText
-                                    )
-                                }
-                                Text(
-                                    text = item.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DarkText
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProfileImpactBottomSheet(
-    user: AppUser,
-    onDismiss: () -> Unit,
-    onSwitchDemoRole: (UserRole) -> Unit,
-    onLogout: () -> Unit
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = CreamBackground
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = ForestGreen,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.size(56.dp),
-                        shape = CircleShape,
-                        color = FreshGreenSoft
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = user.name.take(1).uppercase(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = ForestGreenDark,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = user.name,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = PureWhite
-                            )
-                            if (user.isVerified) {
-                                Icon(
-                                    imageVector = Icons.Default.Verified,
-                                    contentDescription = "Verified",
-                                    tint = FreshGreenSoft,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "${user.organization} • ${user.role.label}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PureWhite.copy(alpha = 0.85f)
-                        )
-                        Text(
-                            text = "${user.city} • ${user.phone}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PureWhite.copy(alpha = 0.72f)
-                        )
-                    }
-                }
-            }
-
-            // Personal Impact Tracker
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PureWhite,
-                    border = BorderStroke(1.dp, SubtleBorder)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Restaurant,
-                            contentDescription = null,
-                            tint = ForestGreen
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "${user.mealsImpacted}",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = DarkText
-                        )
-                        Text(
-                            text = "Meals Rescued",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MutedText
-                        )
-                    }
-                }
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PureWhite,
-                    border = BorderStroke(1.dp, SubtleBorder)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Eco,
-                            contentDescription = null,
-                            tint = FreshGreen
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "${(user.mealsImpacted * 0.65).toInt()} kg",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = DarkText
-                        )
-                        Text(
-                            text = "CO₂ Prevented",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MutedText
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = SubtleBorder)
-
-            // Quick Demo Role Switcher for Viva / Evaluation
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SwapHoriz,
-                    contentDescription = null,
-                    tint = ForestGreen,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "Quick Switch Role (Demo Mode)",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = DarkText
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UserRole.entries.forEach { role ->
-                    val selected = user.role == role
-                    OutlinedButton(
-                        onClick = { onSwitchDemoRole(role) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("switch_role_${role.name.lowercase()}"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (selected) ForestGreen else PureWhite,
-                            contentColor = if (selected) PureWhite else DarkText
-                        ),
-                        contentPadding = PaddingValues(horizontal = 4.dp)
-                    ) {
-                        Text(
-                            text = role.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            Button(
-                onClick = onLogout,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("logout_button"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = UrgentRedSoft,
-                    contentColor = UrgentRed
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = "Logout"
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Log Out", fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,9 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,8 +25,7 @@ import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NoFood
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,23 +52,25 @@ import com.example.model.DonationStatus
 import com.example.model.FoodCategory
 import com.example.ui.components.FoodDonationCard
 import com.example.ui.components.InteractiveSimulatedMapView
-import com.example.ui.theme.CreamBackground
-import com.example.ui.theme.DarkText
+import com.example.ui.components.ShimmerDonationSkeleton
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDark
 import com.example.ui.theme.FreshGreenSoft
-import com.example.ui.theme.MutedText
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.SubtleBorder
+import com.example.ui.theme.UrgentRed
+import com.example.ui.theme.UrgentRedSoft
 import com.example.viewmodel.FoodBridgeUiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExploreNgoScreen(
     state: FoodBridgeUiState,
+    onRefresh: () -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectCategory: (FoodCategory?) -> Unit,
-    onToggleVegOnly: () -> Unit,
+    onSetVegFilter: (Boolean?) -> Unit,
     onSelectMaxDistance: (Float?) -> Unit,
+    onSelectMinQuantity: (Float?) -> Unit,
     onToggleUrgentOnly: () -> Unit,
     onToggleSmartMatch: () -> Unit,
     onToggleMapView: (Boolean) -> Unit,
@@ -82,6 +84,7 @@ fun ExploreNgoScreen(
         state.selectedCategory,
         state.vegOnlyFilter,
         state.maxDistanceFilterKm,
+        state.minQuantityKg,
         state.urgentOnlyFilter,
         state.smartMatchEnabled,
         state.currentTimeMillis
@@ -95,12 +98,12 @@ fun ExploreNgoScreen(
                     d.donorName.contains(state.searchQuery, ignoreCase = true) ||
                     d.pickupAddress.contains(state.searchQuery, ignoreCase = true)) &&
                 (state.selectedCategory == null || d.category == state.selectedCategory) &&
-                (!state.vegOnlyFilter || d.isVeg) &&
+                (state.vegOnlyFilter == null || d.isVeg == state.vegOnlyFilter) &&
                 (state.maxDistanceFilterKm == null || d.distanceKm <= state.maxDistanceFilterKm) &&
-                (!state.urgentOnlyFilter || (d.expiresAtMillis - state.currentTimeMillis) <= 2 * 3600_000L)
+                (state.minQuantityKg == null || d.quantityKg >= state.minQuantityKg) &&
+                (!state.urgentOnlyFilter || (d.expiresAtMillis - state.currentTimeMillis) <= 3600_000L)
         }
         if (state.smartMatchEnabled) {
-            // Smart Matching: prioritizes shortest expiry urgency + nearest distance
             base.sortedWith(
                 compareBy<com.example.model.FoodDonation> {
                     val minsLeft = ((it.expiresAtMillis - state.currentTimeMillis) / 60_000L).coerceAtLeast(0L)
@@ -118,9 +121,8 @@ fun ExploreNgoScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamBackground)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // Header + Search + List/Map Toggle
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,26 +138,25 @@ fun ExploreNgoScreen(
                     Text(
                         text = "Explore Surplus Food",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = DarkText
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
                         text = "${filteredDonations.size} active batches near you",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                // List <-> Map Toggle
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = PureWhite,
-                    border = BorderStroke(1.dp, SubtleBorder)
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(modifier = Modifier.padding(4.dp)) {
                         Surface(
                             onClick = { onToggleMapView(false) },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (!state.isMapView) ForestGreen else PureWhite,
+                            color = if (!state.isMapView) ForestGreen else MaterialTheme.colorScheme.surface,
                             modifier = Modifier.testTag("explore_list_toggle")
                         ) {
                             Row(
@@ -166,21 +167,21 @@ fun ExploreNgoScreen(
                                 Icon(
                                     Icons.Default.FormatListBulleted,
                                     contentDescription = "List view",
-                                    tint = if (!state.isMapView) PureWhite else DarkText,
+                                    tint = if (!state.isMapView) PureWhite else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     "List",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (!state.isMapView) PureWhite else DarkText
+                                    color = if (!state.isMapView) PureWhite else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                         Surface(
                             onClick = { onToggleMapView(true) },
                             shape = RoundedCornerShape(10.dp),
-                            color = if (state.isMapView) ForestGreen else PureWhite,
+                            color = if (state.isMapView) ForestGreen else MaterialTheme.colorScheme.surface,
                             modifier = Modifier.testTag("explore_map_toggle")
                         ) {
                             Row(
@@ -191,14 +192,14 @@ fun ExploreNgoScreen(
                                 Icon(
                                     Icons.Default.Map,
                                     contentDescription = "Map view",
-                                    tint = if (state.isMapView) PureWhite else DarkText,
+                                    tint = if (state.isMapView) PureWhite else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     "Map",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (state.isMapView) PureWhite else DarkText
+                                    color = if (state.isMapView) PureWhite else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -209,7 +210,7 @@ fun ExploreNgoScreen(
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Search biryani, thali, bakery, location...") },
+                placeholder = { Text("Search biryani, paneer, bakery, location...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
                 trailingIcon = {
                     if (state.searchQuery.isNotEmpty()) {
@@ -221,17 +222,14 @@ fun ExploreNgoScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = PureWhite,
-                    unfocusedContainerColor = PureWhite,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                     focusedBorderColor = ForestGreen,
-                    unfocusedBorderColor = SubtleBorder
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("explore_search_input")
+                modifier = Modifier.fillMaxWidth().testTag("explore_search_input")
             )
 
-            // Smart Matching + Filter Chips
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -239,13 +237,7 @@ fun ExploreNgoScreen(
                 FilterChip(
                     selected = state.smartMatchEnabled,
                     onClick = onToggleSmartMatch,
-                    leadingIcon = {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
+                    leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Smart Match") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = ForestGreen,
@@ -255,137 +247,149 @@ fun ExploreNgoScreen(
                     modifier = Modifier.testTag("smart_match_chip")
                 )
                 FilterChip(
-                    selected = state.vegOnlyFilter,
-                    onClick = onToggleVegOnly,
-                    label = { Text("Pure Veg") },
+                    selected = state.vegOnlyFilter == true,
+                    onClick = { onSetVegFilter(if (state.vegOnlyFilter == true) null else true) },
+                    label = { Text("Veg") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = FreshGreenSoft,
                         selectedLabelColor = ForestGreenDark
                     )
                 )
                 FilterChip(
-                    selected = state.urgentOnlyFilter,
-                    onClick = onToggleUrgentOnly,
-                    label = { Text("Urgent < 2h") }
+                    selected = state.vegOnlyFilter == false,
+                    onClick = { onSetVegFilter(if (state.vegOnlyFilter == false) null else false) },
+                    label = { Text("Non-Veg") }
                 )
                 FilterChip(
-                    selected = state.maxDistanceFilterKm == 2.5f,
-                    onClick = {
-                        onSelectMaxDistance(if (state.maxDistanceFilterKm == 2.5f) null else 2.5f)
-                    },
-                    label = { Text("< 2.5 km") }
+                    selected = state.maxDistanceFilterKm == 2.0f,
+                    onClick = { onSelectMaxDistance(if (state.maxDistanceFilterKm == 2.0f) null else 2.0f) },
+                    label = { Text("<2km") }
+                )
+                FilterChip(
+                    selected = state.minQuantityKg == 8.0f,
+                    onClick = { onSelectMinQuantity(if (state.minQuantityKg == 8.0f) null else 8.0f) },
+                    label = { Text("8kg+") }
+                )
+                FilterChip(
+                    selected = state.urgentOnlyFilter,
+                    onClick = onToggleUrgentOnly,
+                    label = { Text("Urgent") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = UrgentRedSoft,
+                        selectedLabelColor = UrgentRed
+                    )
                 )
                 FoodCategory.entries.forEach { cat ->
                     FilterChip(
                         selected = state.selectedCategory == cat,
-                        onClick = {
-                            onSelectCategory(if (state.selectedCategory == cat) null else cat)
-                        },
+                        onClick = { onSelectCategory(if (state.selectedCategory == cat) null else cat) },
                         label = { Text(cat.label) }
                     )
                 }
             }
         }
 
-        if (filteredDonations.isEmpty()) {
-            // Empty State
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Surface(
-                    modifier = Modifier.size(84.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = FreshGreenSoft
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (state.isRefreshing) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.NoFood,
-                            contentDescription = null,
-                            tint = ForestGreen,
-                            modifier = Modifier.size(40.dp)
+                    items(3) { ShimmerDonationSkeleton() }
+                }
+            } else if (filteredDonations.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        modifier = Modifier.size(84.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = FreshGreenSoft
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.NoFood, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(40.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "No donations nearby, check later",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Try widening your distance or clearing active dietary filters.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(onClick = onResetFilters, shape = RoundedCornerShape(14.dp), modifier = Modifier.height(48.dp)) {
+                        Text("Reset Filters", color = ForestGreen, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else if (state.isMapView) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    InteractiveSimulatedMapView(
+                        donations = filteredDonations,
+                        selectedDonationId = selectedMapDonation?.id,
+                        onSelectPin = { mapSelectedId = it.id },
+                        height = 310.dp
+                    )
+                    if (selectedMapDonation != null) {
+                        FoodDonationCard(
+                            donation = selectedMapDonation,
+                            currentTimeMillis = state.currentTimeMillis,
+                            isBestMatch = state.smartMatchEnabled && selectedMapDonation.id == filteredDonations.firstOrNull()?.id,
+                            onCardClick = { onDonationClick(selectedMapDonation.id) },
+                            actionLabel = if (selectedMapDonation.status == DonationStatus.AVAILABLE) "Request" else "Details",
+                            onActionClick = {
+                                if (selectedMapDonation.status == DonationStatus.AVAILABLE) {
+                                    onRequestDonation(selectedMapDonation.id)
+                                } else {
+                                    onDonationClick(selectedMapDonation.id)
+                                }
+                            }
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "No donations nearby, check later",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = DarkText,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Try widening your distance or clearing active dietary filters.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MutedText,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedButton(
-                    onClick = onResetFilters,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.height(48.dp)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("Reset Filters", color = ForestGreen, fontWeight = FontWeight.Bold)
-                }
-            }
-        } else if (state.isMapView) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                InteractiveSimulatedMapView(
-                    donations = filteredDonations,
-                    selectedDonationId = selectedMapDonation?.id,
-                    onSelectPin = { mapSelectedId = it.id },
-                    height = 310.dp
-                )
-                if (selectedMapDonation != null) {
-                    FoodDonationCard(
-                        donation = selectedMapDonation,
-                        currentTimeMillis = state.currentTimeMillis,
-                        onCardClick = { onDonationClick(selectedMapDonation.id) },
-                        actionLabel = if (selectedMapDonation.status == DonationStatus.AVAILABLE) "Request" else "Details",
-                        onActionClick = {
-                            if (selectedMapDonation.status == DonationStatus.AVAILABLE) {
-                                onRequestDonation(selectedMapDonation.id)
-                            } else {
-                                onDonationClick(selectedMapDonation.id)
-                            }
+                    itemsIndexed(filteredDonations, key = { _, d -> d.id }) { index, donation ->
+                        val actionText = when (donation.status) {
+                            DonationStatus.AVAILABLE -> "Request Food"
+                            else -> "View Status"
                         }
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                items(filteredDonations, key = { it.id }) { donation ->
-                    val actionText = when (donation.status) {
-                        DonationStatus.AVAILABLE -> "Request Food"
-                        else -> "View Status"
+                        FoodDonationCard(
+                            donation = donation,
+                            currentTimeMillis = state.currentTimeMillis,
+                            isBestMatch = state.smartMatchEnabled && index == 0,
+                            onCardClick = { onDonationClick(donation.id) },
+                            actionLabel = actionText,
+                            onActionClick = {
+                                if (donation.status == DonationStatus.AVAILABLE) {
+                                    onRequestDonation(donation.id)
+                                } else {
+                                    onDonationClick(donation.id)
+                                }
+                            }
+                        )
                     }
-                    FoodDonationCard(
-                        donation = donation,
-                        currentTimeMillis = state.currentTimeMillis,
-                        onCardClick = { onDonationClick(donation.id) },
-                        actionLabel = actionText,
-                        onActionClick = {
-                            if (donation.status == DonationStatus.AVAILABLE) {
-                                onRequestDonation(donation.id)
-                            } else {
-                                onDonationClick(donation.id)
-                            }
-                        }
-                    )
                 }
             }
         }
